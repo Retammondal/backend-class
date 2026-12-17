@@ -1,0 +1,9 @@
+# ----------------------------------------------------------------------------------------------------
+# .gitignore - Preventing Credential Leaks
+# ----------------------------------------------------------------------------------------------------
+# Always list `.env` here so Git ignores it completely when pushing to GitHub!
+.env
+node_modules/
+
+# 💡 Team Tip: Commit a `.env.example` file with blank values (e.g., `DB_Password=`) so teammates
+# (or future you) know which environment variables are required without exposing real secrets.
