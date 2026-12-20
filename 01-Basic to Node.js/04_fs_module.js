@@ -2,6 +2,10 @@
 // 03-node-fs-module.js - Node.js File System (Sync, Callbacks, Promises, JSON & Folders)
 // ----------------------------------------------------------------------------------------------------
 
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url)
+const __dirname = createRequire(import.meta.dirname)
+const __filename = createRequire(import.meta.filename)
 
 // ====================================================================================================
 // Part 1: Importing Built-in Modules (`node:` Prefix) & Practice Sandbox Setup
