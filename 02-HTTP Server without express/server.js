@@ -1,5 +1,5 @@
 // ----------------------------------------------------------------------------------------------------
-// 07-node-http-module.js - Building a Raw HTTP Server (`node:http`), Routing & Auto-Reload
+// 07-node-http-module.js - Raw HTTP Server (`node:http`), Method Routing, POST Streams & Auto-Reload
 // ----------------------------------------------------------------------------------------------------
 // `node:http` is a built-in Node.js core module that lets us create a web server directly in JS
 // (no external package like Express required). Requires `"type": "module"` in package.json for import.
@@ -7,8 +7,9 @@ import http from "node:http";
 
 
 // ====================================================================================================
-// Part 1: Mock Data (Simulating a Database)
+// Part 1: Mock Data (Simulating an In-Memory Database)
 // ====================================================================================================
+// Note: Because this lives in RAM, any items added via POST reset whenever the server restarts!
 const shoes = [
     { title: "bata", price: 342 },
     { title: "rupani", price: 4534 },
@@ -25,13 +26,13 @@ const phones = [
 
 
 // ====================================================================================================
-// Part 2: Creating the Server Instance & Handling Requests
+// Part 2: Creating the Server Instance & Routing (URL + HTTP Method)
 // ====================================================================================================
 // `http.createServer(callback)` returns a brand new Server **instance** stored in `server`.
 // (Instance = an individual live object created from a class/blueprint, stored in a variable).
 //
 // The callback runs EVERY TIME a client (browser, Postman, React app) sends a request:
-//   - `request`  (req) --> Incoming details from the client (method, headers, url, body)
+//   - `request`  (req) --> Incoming details from the client (method, headers, url, body stream)
 //   - `response` (res) --> Outgoing object we use to set headers, status codes, and send data back
 
 const server = http.createServer((request, response) => {
@@ -43,9 +44,12 @@ const server = http.createServer((request, response) => {
     console.log("Request has arrived");
 
     // ------------------------------------------------------------------------------------------------
-    // Manual Routing (Checking `request.url` to decide what to send back)
+    // Manual Routing: Destructuring BOTH `url` and `method` from `request`
     // ------------------------------------------------------------------------------------------------
-    let url = request.url;
+    // Why check BOTH? The same URL (like `/shoes`) can do different things depending on the method:
+    //   - GET  /shoes --> Fetch all shoes
+    //   - POST /shoes --> Create/add a new shoe
+    let { url, method } = request;
 
     if (url === "/") {
         // Default statusCode is 200 (OK)
@@ -63,14 +67,59 @@ const server = http.createServer((request, response) => {
 
         // Examples of other response types:
         // response.end("Hello this is Response");
-        // response.end("<h1>This is <mark>Heading</mark></h1>");
+        // response.end(JSON.stringify({ name: "Retam", age: 20 }));
 
         response.end("<h1>Hello <mark>Guys</mark>, How are You?</h1>");
-        
-    } else if (url === "/shoes") {
+
+    } else if (url === "/shoes" && method === "GET") {
         // `response.end()` only accepts String or Buffer -> ALWAYS wrap JS objects/arrays in stringify!
         response.setHeader("content-type", "application/json");
         response.end(JSON.stringify(shoes));
+
+    } else if (url === "/shoes" && method === "POST") {
+        // --------------------------------------------------------------------------------------------
+        // Handling POST Request Body (Streams, Chunks & Buffers)
+        // --------------------------------------------------------------------------------------------
+        // 💡 Why `request.on('data', ...)` instead of reading `request.body` directly?
+        // In raw Node.js, `request` is a Readable Stream. Network data is NOT sent or received all at
+        // once — it travels in small pieces called **chunks**, arriving in binary **Buffer** format!
+        //
+        // 🚨 Two Important Gotchas when Reading Chunks:
+        // 1. Don't call `JSON.parse(chunk)` inside `'data'`: Small payloads arrive in 1 chunk so it
+        //    *seems* to work, but larger JSON payloads split across multiple chunks and crash!
+        //    Always stitch chunks together into `body`, then parse inside `'end'`.
+        // 2. Don't put `response.end()` outside `'end'`: `'data'`/`'end'` are asynchronous, so calling
+        //    `response.end()` outside replies to the client BEFORE the data is actually saved!
+
+        let body = "";
+
+        // Event 1: Fires every time a new Buffer chunk arrives from the client
+        request.on("data", (chunk) => {
+            console.log("Raw Buffer Chunk :", chunk);           // e.g., <Buffer 7b 22 74 69 ...>
+            console.log("Chunk as String  :", chunk.toString()); // Convert Buffer -> readable text
+            body += chunk.toString();                           // Append piece to full body string
+        });
+
+        // Event 2: Fires ONCE after ALL chunks have finished arriving
+        request.on("end", () => {
+            try {
+                const newShoe = JSON.parse(body);       // Convert complete JSON string -> JS Object
+                console.log("Parsed Data:", newShoe);
+
+                shoes.push(newShoe);                    // Save into our in-memory array
+
+                response.statusCode = 201;              // 201 = Created
+                response.setHeader("content-type", "application/json");
+                response.end(JSON.stringify({
+                    message: "Shoes Added/Created",
+                    data: newShoe
+                }));
+            } catch (error) {
+                // Protects the server from crashing if the client sends invalid/empty JSON
+                response.statusCode = 400;              // 400 = Bad Request
+                response.end("Invalid JSON payload");
+            }
+        });
 
     } else if (url === "/phones") {
         response.setHeader("content-type", "application/json");
@@ -125,15 +174,18 @@ console.log("Hello");
 
 
 // ====================================================================================================
-// 💡 Quick Cheat Sheet: Common HTTP Status Codes & Content-Types
+// 💡 Quick Cheat Sheet: HTTP Methods (CRUD) & Status Codes
 // ====================================================================================================
 /*
+| Method | CRUD Action | Typical Purpose                         | Has Request Body? |
+| :---   | :---        | :---                                    | :---              |
+| GET    | Read        | Fetch data from the server              | No                |
+| POST   | Create      | Send new data to create a resource      | Yes (chunks)      |
+| PUT    | Update      | Replace an entire existing resource     | Yes (chunks)      |
+| PATCH  | Update      | Partially update an existing resource   | Yes (chunks)      |
+| DELETE | Delete      | Remove a resource from the server       | Usually No        |
+
 | Code | Meaning               | When to Use                                                        |
 | :--- | :---                  | :---                                                               |
 | 200  | OK                    | Standard successful GET / PUT request (Node's default)             |
-| 201  | Created               | Successfully created a new resource (e.g., after POST)             |
-| 400  | Bad Request           | Client sent invalid or missing input data                          |
-| 401  | Unauthorized          | User is not logged in / missing valid auth token                   |
-| 404  | Not Found             | Requested route or resource does not exist                         |
-| 500  | Internal Server Error | Unexpected bug or crash on the server side                         |
-*/
+| 201  | Created               | Successfully
