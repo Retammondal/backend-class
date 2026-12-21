@@ -1,0 +1,12 @@
+{
+  "name": "02-http-server-without-express",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev" : "node --watch server.js"
+  },
+  "keywords": [],
+  "type": "module"
+}
