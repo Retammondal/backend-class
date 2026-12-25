@@ -1,4 +1,0 @@
-This is Promise Based Asyncchronous
-Hello Ji
-Hello Ji
-Hello Ji
