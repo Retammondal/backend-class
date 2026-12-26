@@ -1,81 +1,218 @@
 // ----------------------------------------------------------------------------------------------------
-// 08-express-basics.js - Express.js Setup, Import Types, Routing & Response Methods
+// 08-express-basics.js - Express.js Setup, Routing, Responses & The 4 Ways to Send Request Data
 // ----------------------------------------------------------------------------------------------------
 // Setup (Terminal):
-//   1. npm init -y                   --> Creates package.json (add `"type": "module"` for ESM)
-//   2. npm i express                 --> Installs Express into `node_modules` & lists it in package.json
-//   3. node --watch 08-express-basics.js  (or `npm run dev`)
+//   1. npm init -y                        --> Creates package.json (add `"type": "module"` for ESM)
+//   2. npm i express                      --> Installs Express into `node_modules` & package.json
+//   3. node --watch 08-express-basics.js  --> Auto-restarts server on save (or `npm run dev`)
+
 
 // ====================================================================================================
-// Part 1: The 3 Types of Imports in Node.js (How Node Resolves Paths)
+// Part 1: Imports in Node.js (3 Module Types + Modern ESM JSON Import)
 // ====================================================================================================
-// 1. Built-in Core Module    : import fs from "node:fs";           --> Uses `node:` prefix (no path)
-// 2. Your Own Local File     : import util from "./own-file.js";   --> MUST give relative path (`./`)
-// 3. External npm Package    : import express from "express";      --> Installed in `node_modules`;
-//                                                                      NO path needed!
+// 1. Built-in Core Module : import fs from "node:fs";            --> Uses `node:` prefix (no path)
+// 2. Your Own Local File  : import util from "./own-file.js";    --> MUST provide relative path (`./`)
+// 3. External npm Package : import express from "express";       --> Installed in `node_modules`;
+//                                                                    NO path needed!
+// 4. Local JSON in ESM    : Requires Import Attributes `with { type: 'json' }` (Node v20.10+ / v22+)
 
 import express from "express";
+import products from "./products.json" with { type: "json" };
 
 
 // ====================================================================================================
-// Part 2: Creating the Express Server Instance
+// Part 2: Creating the Express App & Built-in Body-Parsing Middleware
 // ====================================================================================================
-// Calling `express()` creates and returns an Express application instance (commonly named `app` or
-// `server`). Under the hood, Express still uses Node's built-in `node:http` module, but wraps it
-// with cleaner routing, automatic headers, and middleware support!
+// Calling `express()` returns an Express application instance (commonly named `app` or `server`).
+// Under the hood, Express still uses Node's `node:http`, wrapping it with cleaner routing, automatic
+// headers, and middleware support!
 
-const server = express();
+const app = express();
+
+// Built-in Middlewares (MUST be registered BEFORE your routes!):
+// Unlike raw `node:http` (where we manually collected Buffer chunks via `req.on('data')`), Express
+// parses the incoming body into `req.body` automatically — IF we tell it which formats to accept.
+// 💡 How does Express know which middleware to run?
+//    It inspects the incoming REQUEST header `Content-Type` sent by the client:
+//    - `Content-Type: text/plain`       --> Parsed by `express.text()`
+//    - `Content-Type: application/json` --> Parsed by `express.json()`
+app.use(express.text());
+app.use(express.json());
 
 
 // ====================================================================================================
-// Part 3: Clean Routing (No More Manual `if-else` Chains!)
+// Part 3: Clean Routing, Status Codes & Response Methods (`res.end` vs `res.send` vs `res.json`)
 // ====================================================================================================
-// In raw `node:http` (File 07), we had to write: `if (url === "/" && method === "GET") { ... }`.
-// In Express, every HTTP verb has its own dedicated method:
-//   server.get(path, handler)    --> Read data
-//   server.post(path, handler)   --> Create data
-//   server.put(path, handler)    --> Replace data
-//   server.patch(path, handler)  --> Partially update data
-//   server.delete(path, handler) --> Delete data
+// General Syntax: app.METHOD("Route", (req, res) => { ... })
+// No more manual `if (url === "/" && method === "GET")` chains! Express gives dedicated methods:
+//   app.get() | app.post() | app.put() | app.patch() | app.delete()
+//
+// Common REST Naming Convention:
+//   "/students"     --> Retrieve ALL students
+//   "/students/:id" --> Retrieve a SINGLE student by dynamic `id`
 
-// --- Route 1: Home Route (`res.send` vs `res.end`) ---
-server.get("/", (req, res) => {
-    // res.end("Hello this is Express Server");         // Raw Node method: sends raw data, NO auto-headers
-    res.send("Hello this is Express Server");           // Express method: auto-sets `Content-Type` header!
-                                                        // (String -> text/html | Object/Array -> JSON)
-});
-
-// --- Route 2: JSON API Route (`res.json`) ---
-server.get("/students", (req, res) => {
-    // 💡 Why `res.json()` is awesome compared to raw `node:http`:
-    //   1. Automatically sets `Content-Type: application/json`
-    //   2. Automatically runs `JSON.stringify()` on your JS object/array
-    //   3. Automatically ends the response cycle (no separate `res.end()` needed!)
-    res.json({
-        name: "Retam",
-        age: 16
-    });
+app.get("/", (req, res) => {
+    // Default status code is 200 (OK). To set it explicitly:
+    //   - Express method (chainable) : res.status(201).send("Hello?")
+    //   - Raw Node property          : res.statusCode = 201;  (NOT `res.statusCode(201)`!)
+    //
+    // 🚨 Double-Response Gotcha:
+    // `res.send()` ALREADY ends the response cycle (and auto-sets `Content-Type`).
+    // Calling `res.end()` right after `res.send()` throws `ERR_HTTP_HEADERS_SENT`!
+    // Use ONLY ONE response terminator per request path.
+    res.status(201).send("Hello this is Express Server");
+    // res.end("Hello How Are you?");                   // ❌ Never call after res.send()!
 });
 
 // 💡 Automatic 404 Handling:
-// Notice we didn't write an `else { res.statusCode = 404; }` block! If a client visits an unknown
-// route (e.g., `/random`), Express automatically sends a `404 Not Found` response: "Cannot GET /random".
+// If a client requests a route that doesn't exist (e.g., `/random`), Express automatically responds
+// with `404 Not Found` ("Cannot GET /random") — no manual `else` fallback required!
 
 
 // ====================================================================================================
-// Part 4: Starting the Server
+// Part 4: The 4 Ways Clients Send Data to the Backend
 // ====================================================================================================
-// Visit in Browser / Postman:
-//   - http://localhost:8000/
-//   - http://localhost:8000/students
 
-server.listen(8000, () => {
-    console.log("Server is Running on http://localhost:8000");
+// Mock Database
+const students = [
+    { id: 1, name: "Retam" },
+    { id: 2, name: "Anuska" },
+    { id: 3, name: "Rishob" },
+    { id: 4, name: "Rishita" }
+];
+
+// Retrieve all students (`res.json()` auto-sets `application/json` header & runs `JSON.stringify()`)
+app.get("/students", (req, res) => {
+    res.json(students);
+});
+
+
+// ----------------------------------------------------------------------------------------------------
+// Way 1: Request Parameters (`req.params`) — Required Dynamic Values in the URL Path
+// ----------------------------------------------------------------------------------------------------
+// ❌ Static Route Approach (Not scalable — can't write a separate route for every single ID!):
+app.get("/students/1", (req, res) => {
+    let student = students.find((std) => std.id === 1);
+    res.send(student);                                  // { id: 1, name: "Retam" }
+});
+// 💡 Route Order Tip: If you have both a static route (`/students/1`) and a dynamic route
+//    (`/students/:id`), Express matches top-to-bottom — always put static routes ABOVE dynamic ones!
+
+// ✅ Dynamic Route Approach (`:id` acts as a placeholder variable):
+// - `req.url`    --> Full URL path string (e.g., "/students/2")
+// - `req.params` --> Object mapping placeholders to values: { id: "2" }
+// - Multiple params work too: `/students/:id/:roll` -> `const { id, roll } = req.params;`
+// - 🚨 Always Strings: `req.params` values ALWAYS arrive as Strings, so wrap with `Number()`!
+
+app.get("/students/:id", (req, res) => {
+    const { id } = req.params;
+    let student = students.find((std) => std.id === Number(id));
+
+    // Guard Clause: If ID doesn't exist, return 404 (otherwise Express would send empty 200 OK!)
+    if (student) {
+        return res.json(student);                       // `return` stops execution immediately
+    }
+
+    // Method Chaining: Instead of writing `res.status(404)` and `res.json(...)` on two lines,
+    // chain them cleanly in one statement:
+    res.status(404).json({ message: "Not Found" });
+});
+
+
+// ----------------------------------------------------------------------------------------------------
+// Way 2: Request Query (`req.query`) — Optional Key-Value Pairs for Filtering, Searching & Sorting
+// ----------------------------------------------------------------------------------------------------
+// Why not use params like `/:name/:category/:rating`? Because params are REQUIRED and positional!
+// Query strings are OPTIONAL and order-independent:
+//   Example URL: /products?name=usb&category=electronics
+//   - `?` marks the start of the query string
+//   - `&` separates multiple `key=value` pairs
+//   - Do NOT put quotes in the URL (use `name=usb`, NOT `name="usb"`)
+//   - `req.query` automatically becomes: { name: "usb", category: "electronics" }
+
+app.get("/products", (req, res) => {
+    const { name } = req.query;
+    let result = [...products];                         // Shallow copy so original array stays safe
+
+    if (name) {
+        result = result.filter((data) =>
+            data.name.toLowerCase().includes(name.toLowerCase())
+        );
+
+        if (result.length) {
+            return res.json(result);                    // ✅ `return` prevents falling into 404!
+        }
+        return res.status(404).json({ message: "Product Not Found" });
+    }
+
+    res.json(products);                                 // No query passed -> return all products
+});
+
+
+// ----------------------------------------------------------------------------------------------------
+// Way 3: Request Body (`req.body`)  &  Way 4: Request Headers (`req.headers`)
+// ----------------------------------------------------------------------------------------------------
+// - Request Body    : Used by POST / PUT / PATCH to send sensitive or bulky payloads (JSON, text).
+//                     Requires `app.use(express.json())` or `app.use(express.text())` above!
+// - Request Headers : Used to send metadata alongside the request (e.g., `Authorization`, `token`,
+//                     `Content-Type`). Note: Node/Express converts all header keys to LOWERCASE!
+
+app.post("/products", (req, res) => {
+    console.log("Body    :", req.body);                 // Parsed JSON/text from client
+    console.log("Headers :", req.headers);              // All incoming request headers
+    console.log("Token   :", req.headers["token"]);     // Custom header (always lowercase key!)
+
+    const { name, category, price } = req.body;
+    let newID = products.length + 1;
+
+    let newProduct = {
+        id: newID,
+        name,
+        category,
+        price,
+        rating: 0
+    };
+
+    products.push(newProduct);                          // In-memory only (resets on server restart)
+
+    res.status(201).json({                              // 201 = Created
+        data: products,
+        message: "Product created Successfully"
+    });
 });
 
 
 // ====================================================================================================
-// 💡 Quick Cheat Sheet: `res.end()` vs. `res.send()` vs. `res.json()`
+// Part 5: Starting the Server
+// ====================================================================================================
+// Tip: Keeping `app.listen()` at the bottom ensures all middlewares & routes are registered first.
+// Test URLs:
+//   GET  http://localhost:5050/
+//   GET  http://localhost:5050/students/2
+//   GET  http://localhost:5050/products?name=usb
+//   POST http://localhost:5050/products  (Header: Content-Type: application/json, token: xyz)
+
+app.listen(5050, () => {
+    console.log("Server Started on http://localhost:5050 ...");
+});
+
+
+// ====================================================================================================
+// 💡 Cheat Sheet 1: The 4 Ways to Send Data to an Express Backend
+// ====================================================================================================
+/*
+| Method         | Express Access | Required? | Example URL / Source           | Best Used For             |
+| :---           | :---           | :---      | :---                           | :---                      |
+| Route Params   | req.params     | Yes       | /students/42                   | Identifying 1 resource ID |
+| Query String   | req.query      | Optional  | /products?name=usb&sort=asc    | Search, filter, paginate  |
+| Request Body   | req.body       | Optional* | JSON/Text payload (POST/PUT)   | Creating/updating records |
+| Request Header | req.headers    | Optional  | Authorization / token / type   | Auth tokens & metadata    |
+*/
+// (* Requires `app.use(express.json())` or `app.use(express.text())` middleware to populate `req.body`)
+
+
+// ====================================================================================================
+// 💡 Cheat Sheet 2: `res.end()` vs. `res.send()` vs. `res.json()`
 // ====================================================================================================
 /*
 | Method         | Belongs To | Auto Content-Type? | Accepts Objects? | Best Used For                      |
@@ -85,15 +222,16 @@ server.listen(8000, () => {
 | res.json()     | Express    | Yes (always JSON)  | Yes (stringifies)| REST APIs returning JSON data      |
 */
 
+
 // ====================================================================================================
-// 💡 Raw `node:http` (File 07) vs. Express.js (File 08)
+// 💡 Cheat Sheet 3: Raw `node:http` (File 07) vs. Express.js (File 08)
 // ====================================================================================================
 /*
-| Task                | Raw `node:http`                           | Express.js                         |
-| :---                | :---                                      | :---                               |
-| Routing             | Manual `if (url === ... && method === ...)`| `server.get()`, `server.post()`    |
-| Sending JSON        | `setHeader()` + `end(JSON.stringify(...))`| `res.json(obj)`                    |
-| Setting Status Code | `res.statusCode = 201`                    | `res.status(201).json(obj)`        |
-| Unknown Routes (404)| Must manually write `else` fallback       | Built-in default 404 handler       |
-| Reading POST Body   | Manual `req.on('data')` & `req.on('end')` | `server.use(express.json())`       |
+| Task                | Raw `node:http`                            | Express.js                         |
+| :---                | :---                                       | :---                               |
+| Routing             | Manual `if (url === ... && method === ...)`| `app.get()`, `app.post()`          |
+| Sending JSON        | `setHeader()` + `end(JSON.stringify(...))` | `res.json(obj)`                    |
+| Setting Status Code | `res.statusCode = 201`                     | `res.status(201).json(obj)`        |
+| Unknown Routes (404)| Must manually write `else` fallback        | Built-in default 404 handler       |
+| Reading POST Body   | Manual `req.on('data')` & `req.on('end')`  | `app.use(express.json())`          |
 */
