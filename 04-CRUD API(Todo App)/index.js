@@ -18,14 +18,22 @@
 
 import express from "express";
 import fs from "node:fs/promises";
+import cors from "cors";
 
 const app = express();
-const PORT = 6000;                                      // 💡 Tip: Chrome/Firefox block port 6000
+const PORT = 5000;                                      // 💡 Tip: Chrome/Firefox block port 6000
                                                         // (ERR_UNSAFE_PORT); use 5050/8000 for browsers!
 const FILE_PATH = "todos.json";
 
 // Parse incoming `application/json` request bodies into `req.body`
 app.use(express.json());
+app.use(cors())
+// app.use(cors({
+//     origin : [],
+//     methods : []
+// }))
+
+
 
 
 // ====================================================================================================
