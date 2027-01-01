@@ -1,0 +1,6 @@
+# ----------------------------------------------------------------------------------------------------
+# .gitignore - Files & Folders Excluded from Git Tracking
+# ----------------------------------------------------------------------------------------------------
+# Fixed filename: Renamed from `gitignore` to `.gitignore` (leading dot is required by Git!).
+node_modules/
+.env
